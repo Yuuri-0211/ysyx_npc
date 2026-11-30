@@ -19,11 +19,11 @@ module sCPU(
 	//io
 	input [7:0] switch_i
 );						
-//慢点
+/*慢点
 reg [31:0]count;
 reg clk_count_1s;
 	always@(posedge clk) begin
-		if(rst) begin
+		if(rst) begin//这里可千万别|hand_rst毕竟这里clk-1s才是时钟，哪有rst停时钟的道理
 			count <= 0;
 			clk_count_1s <= 0;
 		end else begin
@@ -36,15 +36,15 @@ reg clk_count_1s;
 			end
 		end
 	end
-//慢点
+慢点*/
 	//pc	
 	reg [7:0] reg_pc;
-	wire [7:0] w_data_in;
-	assign w_data_in = reg_pc+{{5{reg_rom[5]}},reg_rom[4:2]};
+	wire [7:0] pc_data_in;
+	assign pc_data_in = reg_pc+{{5{reg_rom[5]}},reg_rom[4:2]};
 	PC #(.W(8)) u_PC(
-		.write_data(w_data_in),
+		.write_data(pc_data_in),
 		.pc_load(cond_out&opcode_cond),
-		.clk(clk_count_1s),
+		.clk(clk),//想慢就全部clk都换clk_count_1s
 		.rst(rst|hand_rst),
 		.out(reg_pc)
 		);
@@ -79,9 +79,9 @@ reg clk_count_1s;
 	wire i_o;
 	reg [7:0]rdata1_out;
 	reg [7:0]rdata2_out;
-	wire [7:0]io_seg001;
-	reg [63:0]io_temp;
-	wire [7:0]i_bus;
+	wire [7:0]io_o_seg001;
+	reg [63:0]io_o_temp;
+	wire [7:0]io_i_bus;
 	wire rf_wen;
 	assign raddr2 = reg_rom[3:2];
 	assign raddr1 = reg_rom[1:0];
@@ -92,7 +92,7 @@ reg clk_count_1s;
 	reg_files #(
 		.AD_W(2),
 		.DA_W(8)) u_reg_files(
-		.clk(clk_count_1s),
+		.clk(clk),
 		.rst(rst|hand_rst),
 		.rf_en(rf_wen),
 		.wdata_in(data_bus_in),
@@ -104,7 +104,7 @@ reg clk_count_1s;
 		);
 
 	seg u_seg3(
-		.data(io_seg001),//其实监视已经可以不用了，因为要写io口了
+		.data(io_o_seg001),//其实监视已经可以不用了，因为要写io口了
 		.high(seg3_high),
 		.low(seg3_low)
 		);
@@ -115,14 +115,14 @@ reg clk_count_1s;
 	) u_demux(
 	.key(o_idx),
 	.data_in(rdata2_out),
-	.data_out(io_temp)
+	.data_out(io_o_temp)
 	);
 	MuxKey #(
 	.NR_KEY(8),
 	.KEY_LEN(3),
 	.DATA_LEN(8)
 	) u_i_mux(
-	.out(i_bus),
+	.out(io_i_bus),
 	.key(i_idx),
 	.lut({
 			3'b000,8'b0,
@@ -139,11 +139,11 @@ reg clk_count_1s;
 	.WIDTH(8),
 	.RESET_VAL(0)
 	)u_io_temp001_reg(
-	.clk(clk_count_1s),
+	.clk(clk),
 	.rst(rst|hand_rst),//因为所有寄存器都是同步复位，所以这里还是或一个东西吧，其实是第一遍忘记hand_rst了哈哈哈
-	.din(io_temp[15:8]),
+	.din(io_o_temp[15:8]),
 	.wen(((~o_idx[2])&(~o_idx[1])&o_idx[0])&(opcode_io&i_o)),
-	.dout(io_seg001)
+	.dout(io_o_seg001)
 	);
 	MuxKey #(
 	.NR_KEY(2),
@@ -156,7 +156,7 @@ reg clk_count_1s;
 			1'b0,raddr2,
 			1'b1,rdest
 		})
-	);
+	);//assign raddr2_io = opcode_io&i_o ? rdest:raddr2 //这么一大堆其实就是这么个意思
 	DemuxKey #(
 	.NR_KEY(2),
 	.KEY_LEN(1),
@@ -180,7 +180,7 @@ reg clk_count_1s;
 		.key(opcode),
 		.lut({
 			2'b00,alu_out,
-			2'b01,i_bus,
+			2'b01,io_i_bus,
 			2'b10,imm_bus,
 			2'b11,8'b0000_0000
 			})

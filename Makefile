@@ -15,16 +15,17 @@ all:
  
 default: $(BIN)
  
-$(shell mkdir -p $(BUILD_DIR))
+#$(shell mkdir -p $(BUILD_DIR))
  
 # constraint file
 SRC_AUTO_BIND = $(abspath $(BUILD_DIR)/auto_bind.cpp)
 $(SRC_AUTO_BIND): $(NXDC_FILES)
+	mkdir -p $(BUILD_DIR)
 	python3 $(NVBOARD_HOME)/scripts/auto_pin_bind.py $^ $@
  
 # project source
 VSRCS = $(shell find $(abspath ./vsrc) -name "*.v")
-CSRCS = $(shell find $(abspath ./csrc) -name "*.c" -or -name "*.cc" -or -name "*.cpp")
+CSRCS = $(abspath ./csrc/main.cpp) $(abspath ./csrc/sEMU.cpp)
 CSRCS += $(SRC_AUTO_BIND)
  
 # rules for NVBoard
@@ -35,18 +36,24 @@ INCFLAGS = $(addprefix -I, $(INC_PATH))
 CXXFLAGS += $(INCFLAGS) -DTOP_NAME="\"V$(TOPNAME)\""
  
 $(BIN): $(VSRCS) $(CSRCS) $(NVBOARD_ARCHIVE)
+	@mkdir -p $(BUILD_DIR)
 	@rm -rf $(OBJ_DIR)
 	$(VERILATOR) $(VERILATOR_CFLAGS) \
 		--top-module $(TOPNAME) $^ \
-		$(addprefix -CFLAGS , $(CXXFLAGS)) $(addprefix -LDFLAGS , $(LDFLAGS)) \
+		$(addprefix -CFLAGS , $(CXXFLAGS) $(EXTRA_CFLAGS)) $(addprefix -LDFLAGS , $(LDFLAGS)) \
 		--Mdir $(OBJ_DIR) --exe -o $(abspath $(BIN))
  
 all: default
  
 run: $(BIN)
-	@$^
- 
+	$(MAKE) clean
+	$(MAKE) $(BIN)
+	@./$(BIN)
+difftest:
+	$(MAKE) clean
+	$(MAKE) EXTRA_CFLAGS=" -DENABLE_DIFFTEST" $(BIN)
+	@./$(BIN)
 clean:
 	rm -rf $(BUILD_DIR)
- 
-.PHONY: default all clean run
+	rm -f csrc/sEMU csrc/sEMU.o
+.PHONY: default all clean run difftest
