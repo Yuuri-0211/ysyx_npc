@@ -1,4 +1,4 @@
-TOPNAME = sCPU
+TOPNAME = RV32I
 NXDC_FILES = constr/top.nxdc
 INC_PATH ?=
  

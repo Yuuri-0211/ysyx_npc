@@ -10,7 +10,11 @@ module reg_files#(parameter AD_W=2,
 						input wire  [AD_W-1:0]raddr1,
 						output  [DA_W-1:0]rdata1_out,
 						input wire  [AD_W-1:0]raddr2,
-						output  [DA_W-1:0]rdata2_out
+						output  [DA_W-1:0]rdata2_out,
+						
+						//监视部分
+						input wire  [AD_W-1:0]monitor_reg_addr,
+						output  [DA_W-1:0]monitor_reg_data
 						);
 	reg [DA_W-1:0]reg_files_mem[0:(1<<AD_W)-1];
 	
@@ -27,6 +31,7 @@ module reg_files#(parameter AD_W=2,
 
 	assign rdata1_out = reg_files_mem[raddr1];
 	assign rdata2_out = reg_files_mem[raddr2];
+	assign monitor_reg_data = reg_files_mem[monitor_reg_addr];
 
 endmodule
 

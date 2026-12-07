@@ -32,8 +32,8 @@ MuxKey #(2,1,W) u_mux(
 	);
 add #(.W(W)) u_add(
 	.a(out),
-	.b({(W){1'b0}}),
-	.cin(1'b1),
+	.b(32'h4),
+	.cin(1'b0),
 	.sum(add_out),
 	.overflow(),
 	.zero(),

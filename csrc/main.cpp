@@ -36,7 +36,7 @@ int main(){
 #ifdef ENABLE_DIFFTEST
 //difftest	
 	int cycle_cnt = 1;
-	int max_cycles = 25;
+	int max_cycles = 26;
 	while(cycle_cnt < max_cycles){
 	//硬件执行一次
 		single_cycle();
