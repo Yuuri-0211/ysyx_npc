@@ -6,11 +6,11 @@ module DataMemory #(
 	input [AD_W-1:0]w_addr,//write
 	input [AD_W-1:0]r_addr,
 	input [DA_W-1:0]w_data,
-	input [AD_W-1:0]monitor_addr,
+	input [AD_W-1:0]monitor_dm_addr,
 	input [3:0]w_strb,//掩码用来一个字节一个字节修改用的，或者两个字节两个字节修改，毕竟有半字和字节指令
 	input r_en,
 	output [DA_W-1:0]r_data,
-	output [DA_W-1:0]monitor_data
+	output [DA_W-1:0]monitor_dm_data
 );
 	reg [DA_W-1:0]ram_mem[0:(1<<AD_W)-1];
 	
@@ -24,6 +24,6 @@ module DataMemory #(
 	end
 
 	assign r_data = r_en ? ram_mem[r_addr] : 32'b0;
-	assign monitor_data = ram_mam[monitor_addr];
+	assign monitor_dm_data = ram_mem[monitor_dm_addr];
 endmodule
 

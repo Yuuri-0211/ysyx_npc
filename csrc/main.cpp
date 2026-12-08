@@ -1,9 +1,9 @@
-#include "VsCPU.h"
+#include "VRV32I.h"
 #include "verilated.h" 
 #include "nvboard.h"
 //difftest part
 #ifdef ENABLE_DIFFTEST
-#include "VsCPU___024root.h"
+//#include "VsCPU___024root.h"
 #include "stdio.h"
 
 extern void ref_inst_cycle();
@@ -14,7 +14,7 @@ extern uint8_t* ref_get_regs();
 
 static TOP_NAME dut;
 
-void nvboard_bind_all_pins(TOP_NAME* sCPU);//连接引脚用的
+void nvboard_bind_all_pins(TOP_NAME* RV32I);//连接引脚用的
 //clk和rst不允许使用板子上的开关，只能用代码来操作
 static void single_cycle(){
 	dut.clk = 0;

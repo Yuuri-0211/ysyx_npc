@@ -1,17 +1,16 @@
 module storeDataAligner(
-	input is_s,
 	input [31:0] rs2_data,
 	input [2:0]  fun3,
 	input [1:0]  addr_byte,
-	output[31:0] store_data,
-	output[3:0]  w_strb
+	output reg [31:0] store_data,
+	output reg [3:0]  w_strb
 );
 	wire [7:0]  byte0 = rs2_data[7:0];
-	wire [15:8] byte1 = rs2_data[15:8];
-	wire [23:16]byte2 = rs2_data[23:16];
-	wire [31:24]byte3 = rs2_data[31:24];
+	wire [7:0] byte1 = rs2_data[15:8];
+	wire [7:0]byte2 = rs2_data[23:16];
+	wire [7:0]byte3 = rs2_data[31:24];
 	wire [15:0] half0 = rs2_data[15:0];
-	wire [31:16]half1 = rs2_data[31:16];
+	wire [15:0]half1 = rs2_data[31:16];
 
 	always@(*)begin
 		case(fun3)

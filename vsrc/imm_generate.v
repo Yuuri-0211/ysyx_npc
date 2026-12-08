@@ -1,0 +1,17 @@
+module imm_generate(
+	input [31:0]inst,
+	input [2 :0]imm_type,
+	output reg [31:0]imm 
+);
+	always@(*)begin
+		case(imm_type)
+			3'b000: imm = {{20{inst[31]}},inst[31:20]};//imm_i
+			3'b001: imm = {{20{inst[31]}},inst[31:25],inst[11:7]};//store
+			3'b010: imm = 32'b0;//b型，先空着吧
+			3'b011: imm = {inst[31:12],12'b0};//lui
+			3'b100: imm = 32'b0;//j型，先空着吧
+			default : imm = 32'b0;
+		endcase
+	end
+endmodule
+

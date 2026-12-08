@@ -1,10 +1,15 @@
-module PC #(parameter W)(
+module PC #(parameter W=32)(
 	input [W-1:0] write_data,
 	input pc_load,clk,rst,
-	output reg [W-1:0] out
+	input pc_stop,
+	output [W-1:0] out,
+	output [W-1:0] pc_4
 	);
 wire [W-1:0]reg_in;
 wire [W-1:0]add_out;
+wire wen;
+assign wen = ~pc_stop;
+assign pc_4 = add_out;
 //慢点
 //reg [31:0]count;
 //reg clk_count_1s;
@@ -43,7 +48,7 @@ Reg #(.WIDTH(W),.RESET_VAL(0)) u_reg(
 	.clk(clk),
 	.rst(rst),
 //  	.wen(clk_count_1s),//1秒使能放这里还挺有说法的，不然也是默认1
-	.wen(1'b1),
+	.wen(wen),
 	.din(reg_in),
 	.dout(out)
 	);

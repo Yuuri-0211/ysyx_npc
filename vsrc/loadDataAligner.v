@@ -1,16 +1,15 @@
 module loadDataAligner(
-	input is_l,
 	input [31:0]DM_rdata,
 	input [2:0] fun3,
 	input [1:0] addr_byte,
-	output[31:0]load_data
+	output reg [31:0]load_data
 );
 	wire [7:0]  byte0 = DM_rdata[7:0];
-	wire [15:8] byte1 = DM_rdata[15:8];
-	wire [23:16]byte2 = DM_rdata[23:16];
-	wire [31:24]byte3 = DM_rdata[31:24];
+	wire [7:0] byte1 = DM_rdata[15:8];
+	wire [7:0]byte2 = DM_rdata[23:16];
+	wire [7:0]byte3 = DM_rdata[31:24];
 	wire [15:0] half0 = DM_rdata[15:0];
-	wire [31:16]half1 = DM_rdata[31:16];
+	wire [15:0]half1 = DM_rdata[31:16];
 
 always@(*)begin
 	case(fun3)
