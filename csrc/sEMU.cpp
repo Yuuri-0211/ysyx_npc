@@ -1,80 +1,218 @@
 #include <stdio.h>
-#include <stdint.h>
 #include <stdlib.h>
-	
-//先定义变量
-uint8_t PC = 0;
-//uint8_t M[256] = {0};//rom 8位地址，8位数据
-uint8_t R[4] = {0};//r0,r1,r2,r3
+#include <stdint.h>
+#include <string.h>
 
-//hex程序，这里比较短，手打吧
-uint8_t M[256] = {//rom 8位地址，8位数据
-	0x80,0xB1,0x91,0x01,
-	0x17,0x01,0x17,0x01,
-	0x17,0x01,0x17,0x01,
-	0x17,0x01,0x17,0x01,
-	0x17,0x01,0x17,0x01,
-	0x17,0x01,0xC0
+int is_ebreak = 0;
+uint32_t PC = 0;
+uint32_t R[32]={0};
+uint8_t  DM[1024]={0};
+uint8_t IM[1024]={0};//这次不手动输入了直接load函数
+void ref_load_rom(const char* filename){
+	FILE *fp = fopen(filename, "r");
+    if (fp == NULL) {
+        printf("错误: 找不到文件 %s\n", filename);
+        exit(1);
+    }
+    
+    char line[32];
+    int i = 0;
+    // 按行读取十六进制字符串
+    while (fscanf(fp, "%s", line) != EOF) {
+        uint32_t inst;
+        // 把字符串（如 "00100093"）解析成 32 位整数
+        sscanf(line, "%x", &inst);
+        
+        // 手动拆解小端序放入 IM 数组
+        IM[i * 4 + 0] = inst & 0xFF;         // 低字节放低地址
+        IM[i * 4 + 1] = (inst >> 8) & 0xFF;
+        IM[i * 4 + 2] = (inst >> 16) & 0xFF;
+        IM[i * 4 + 3] = (inst >> 24) & 0xFF; // 高字节放高地址
+        i++;
+    }
+    fclose(fp);
+    printf("成功加载了 %d 条指令\n", i);
+};
+void write_reg(uint8_t rd,uint32_t value){
+	if(rd!=0){
+		R[rd] = value;
+		}
 	};
-int program_len = 23;
-//核心ref_inst_single()
 void ref_inst_cycle(){
 	//取址
-	uint8_t inst = M[PC];
-	//译码
-	uint8_t opcode = inst>>6;
-	uint8_t rd = (inst>>4) & 0x03;
-	uint8_t rs2 = (inst>>2) & 0x03;
-	uint8_t rs1 = inst & 0x03;
-	//执行与更新PC
-	if(opcode == 0x00){
-		R[rd] = R[rs2] + R[rs1];
-		PC++;//更新PC,后面就不写这个注释了
+	if((PC & 0x3) !=0){//这里提前检查PC是不是4的倍数
+		printf("Fatal: Instruction 地址没对齐! PC = 0x%08X\n",PC);
+		exit(1);
 		}
-		else if(opcode == 0x01){
-			//io没法操作，直接跳过吧
-			PC++;
-			}
-			else if(opcode == 0x02){
-				uint8_t s = (inst>>2) & 0x03;
-				uint8_t imm = inst & 0x03;
-				R[rd] = imm<<(s<<1);
-				PC++;
-				}
-				else if(opcode == 0x03){
-					int8_t offset = (inst>>2) & 0x0F;
-					if(offset & 0x08){
-						offset = offset | 0xF0;
-						}
-					if(R[rs2] != 0){
-						PC = PC + offset;
-						}else{
-							PC++;
-							}
-					}else{
-						printf("error: 0x%02X at PC=%d\n",inst,PC);
+	uint32_t inst = IM[PC] | (IM[PC+1]<<8) | (IM[PC+2]<<16) | (IM[PC+3]<<24);
+	//译码
+	uint32_t opcode = inst & 0x0000007F;
+		//i指令
+	uint32_t rd = (inst>>7) & 0x0000001F;
+	uint32_t function3 = (inst>>12) & 0x00000007;
+	uint32_t rs1 = (inst>>15) & 0x0000001F;
+	uint32_t rs2 = (inst>>20) & 0x0000001F;
+	int32_t imm = (int32_t)inst >> 20;//这里直接转换成带符号的int32_t然后右移就行了，本来左边也没东西了，也不用&0x00000FFF了,先转化再移动
+	int32_t imm_s = ((int32_t)inst>>25<<5) | ((inst>>7) & 0x1F);
+	uint32_t imm_u = inst & 0xFFFFF000;//lui里是把imm的20位放在rd寄存器的高20位，低置0，而且也没有符号位
+	//插入一步断点，这一步不属于流水线，是方便查验的
+	//执行 
+	switch(opcode){
+		case 0x03:{
+			switch(function3){//i指令
+				case 0x2:{//lw,lw rd offset(rs1)把DM[R[rs1]+offset]及后面共4个字节的数据放入rd里
+					uint32_t addr = R[rs1] + imm;
+					if((addr&0x3)!=0){
+						printf("地址没对齐addr=0x%08x\n",addr);
 						exit(1);
 						}
+					if((addr+3)>=1024){
+						printf("内存访问越界addr=0x%08x\n",addr);
+						exit(1);
+						}
+					uint32_t data = DM[addr] | (DM[addr+1]<<8) | (DM[addr+2]<<16) | (DM[addr+3]<<24);
+					write_reg(rd,data);
+					PC += 4;
+					break;
+					}
+				case 0x4:{//lbu lbu rd offset(rs1)把DM[addr]的内容放到rd里，高位置0
+					uint32_t addr = R[rs1] + imm;
+					if(addr>=1024){
+						printf("内存访问越界addr=0x%08x\n",addr);
+						exit(1);
+						}
+					uint32_t data = DM[addr];
+					write_reg(rd,data);
+					PC += 4;
+					break;
+					}
+				}
+			break;
+			}
+		case 0x13:{//001011属于I指令
+			switch(function3){//根据function3再分一次指令
+				case 0x0:{//addi
+					uint32_t result = R[rs1] + imm;
+					write_reg(rd,result);
+					PC += 4;
+					break;
+					}
+				case 0x7:{//andi先不写空着后面用
+					PC += 4;
+					break;
+					}
+				}
+			break;
+			}
+		case 0x23:{//s指令
+			switch(function3){
+				case 0x0:{//sb sb rs2 offset(rs1)把rs2的最低一个字节的内容放到DM[rs1+offset]里
+					uint32_t addr = R[rs1] + imm_s;
+					if(addr>=1024){
+						printf("内存访问越界addr=0x%08x\n",addr);
+						exit(1);
+						}
+					DM[addr] = R[rs2];
+					PC += 4;
+					break;
+					}
+				case 0x2:{//sw sw rs2 offset(rs2)把rs2的内容放到DM[addr]及后面共4个字节里
+					uint32_t addr = R[rs1] + imm_s;
+					if((addr&0x3)!=0){
+						printf("地址没对齐addr=0x%08x\n",addr);
+						exit(1);
+						}
+					if((addr+3)>=1024){
+						printf("内存访问越界addr=0x%08x\n",addr);
+						exit(1);
+						}
+					DM[addr] = R[rs2] & 0xFF;
+					DM[addr+1] = (R[rs2]>>8) & 0xFF;
+					DM[addr+2] = (R[rs2]>>16) & 0xFF;
+					DM[addr+3] = (R[rs2]>>24) & 0xFF;
+					PC += 4;
+					break;
+					}
+				}
+			break;
+			}
+		case 0x33:{//属于R指令
+			switch(function3){
+				case 0x0:{
+					uint32_t function7 = (inst>>25)&0x7F;
+					if(function7==0x00){//add
+						uint32_t result = R[rs1] + R[rs2];
+						write_reg(rd,result);	
+						}else if(function7==0x20){//sub
+						uint32_t result = R[rs1] - R[rs2];
+						write_reg(rd,result);
+							}
+					PC += 4;
+					break;
+					}
+//			case 0x7:{
+//				PC+=4;
+//				break;
+//				}
+				}
+			break;
+			}
+		case 0x37:{//lui指令就它一个是0x37,所以不用switch（function3）了
+			write_reg(rd,imm_u);
+			PC += 4;
+			break;
+			}
+		case 0x67:{//jalr,虽说只有1个opcode但是本质是i指令，function3=000,function3！=000是非法的保留指令将来用来拓展的,但这次就不管function3了
+			uint32_t target = (R[rs1] + imm) & ~1;//& ~1是riscv的约定俗成是为了向下兼容16位操作程序，让target永远是2的倍数
+			write_reg(rd,PC+4);
+			PC = target;
+			break;
+			}
+		case 0x73:{//断点指令ebreak和ecall
+			switch(imm){
+				case 0x001:{
+					is_ebreak = 1;
+					break;
+					}
+				case 0x000:{
+					break;
+					}
+				}
+			break;
+			}
+		default:{
+			printf("未知opcode: 0x%X\n",opcode);
+			break;
+			}
+		}
 	};
-uint8_t* ref_get_regs(){
+uint32_t* ref_get_regs(){
 	return R;
-	}
+};
+uint8_t* ref_get_dm(){
+	return DM;
+};
 /*int main(){
-	printf("---sEMU开始---\n");
-	int cycle = 1;
-	while(cycle < 26){
-		uint8_t old_pc = PC;
+	printf("---simulation start---\n");
+	int cycle = 0;
+	while(cycle<256){
+		uint32_t old_pc = PC;
+		uint32_t inst1 = IM[old_pc] | (IM[old_pc+1]<<8) | (IM[old_pc+2]<<16) | (IM[old_pc+3]<<24);
 		ref_inst_cycle();
-		printf("Cycle %2d | PC: %2d->%2d | 执行命令： %02X | r0=%2d r1=%2d r2=%2d r3=%2d\n",
-		cycle,old_pc,PC,M[old_pc],R[0],R[1],R[2],R[3]);
+		printf("Cycle: %2d | PC: %4d->%4d | 执行命令: 0x%08X\n",cycle,old_pc,PC,inst1);
+		printf("r1=%2d,r2=%2d,r3=%2d,r8=%2d,r9=%2d\n\n",R[1],R[2],R[3],R[8],R[9]);
 		cycle++;
+		if(is_ebreak){
+			printf("程序结束\n");
+			break;
+			}
 		}
-	printf("---sEMU结束---\n");
-	if(R[0]==55){
-			printf("正确\n");
+	if((R[8]==511)&(R[9]==255)){
+		printf("正确\n");
 		}else{
-			printf("错误\n");
+		printf("错误\n");
 		}
+	printf("---simulation stop---\n");
 	return 0;
 	}
 */

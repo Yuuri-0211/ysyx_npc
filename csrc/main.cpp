@@ -3,11 +3,14 @@
 #include "nvboard.h"
 //difftest part
 #ifdef ENABLE_DIFFTEST
-//#include "VsCPU___024root.h"
+#include "VRV32I___024root.h"
 #include "stdio.h"
 
+extern void ref_load_rom(const char* filename);
 extern void ref_inst_cycle();
-extern uint8_t* ref_get_regs();
+extern uint32_t* ref_get_regs();
+extern uint8_t* ref_get_dm();
+extern int is_ebreak;
 #endif
 //difftest part
 
@@ -35,25 +38,44 @@ int main(){
 	reset(10);
 #ifdef ENABLE_DIFFTEST
 //difftest	
+	ref_load_rom("vsrc/rom_data.hex");
 	int cycle_cnt = 1;
-	int max_cycles = 26;
+	int max_cycles = 100;
 	while(cycle_cnt < max_cycles){
 	//硬件执行一次
 		single_cycle();
 	//软件执行一次
 		ref_inst_cycle();
 	//取双方通用寄存器（GPR）
-		uint8_t* ref_regs = ref_get_regs();
-		uint8_t* dut_regs = (uint8_t*)&dut.rootp->sCPU__DOT__u_reg_files__DOT__reg_files_mem;
+		uint32_t* ref_regs = ref_get_regs();
+		uint32_t* dut_regs = (uint32_t*)&dut.rootp->RV32I__DOT__u_reg_files__DOT__reg_files_mem;
+		uint8_t* ref_dm   = ref_get_dm();
+		uint8_t* dut_dm   = (uint8_t*)&dut.rootp->RV32I__DOT__u_data_memory__DOT__ram_mem;
 	//对比
 		int isdiff = 0;
-		for(int i=0;i<4;i++){//一共就4个GPR所以就小于4
+		for(int i=0;i<32;i++){//一共就32个GPR所以就小于32
 			if(dut_regs[i]!=ref_regs[i]){
-				printf("error different! Cycle : %d,REG[%d]:DUT=%d,REF=%d\n",
+				printf("error REG different! Cycle : %d,REG[%d]:DUT=%d,REF=%d\n",
 				cycle_cnt,i,dut_regs[i],ref_regs[i]);
 				isdiff = 1;
 				break;
 			}
+		}
+		if(!isdiff){
+			for(int i=0;i<1024;i++){//一共就1024个byte所以就小于1024，后面再改把，这次的dm毕竟比较小
+				if(dut_dm[i]!=ref_dm[i]){
+					printf("error DM different! Cycle : %d,DM[%d]:DUT=%d,REF=%d\n",
+					cycle_cnt,i,dut_dm[i],ref_dm[i]);
+					isdiff = 1;
+					break;
+				}
+			}
+		}
+		if(is_ebreak){
+			printf("\n================================\n");
+			printf("e_break发力了,cycle=%d",cycle_cnt);
+			printf("\n================================\n");
+			break;
 		}
 		if(isdiff){
 			printf("Simulation stop\n");

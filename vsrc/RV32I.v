@@ -18,7 +18,7 @@ module RV32I(
 		.clk(clk),
 		.rst(rst|hand_rst),
 		.pc_load(pc_jump),
-		.write_data(alu_result),
+		.write_data(alu_result & 32'hFFFFFFFC),
 		.pc_stop(is_ebreak),
 		.out(pc_out),
 		.pc_4(pc_next)
