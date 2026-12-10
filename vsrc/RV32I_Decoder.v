@@ -6,10 +6,12 @@ module RV32I_Decoder(
     output reg         mem_write,   // 写内存使能 (sw, sb)
     output reg  [1:0]  result_src,  // 写回数据选择 (00:ALU, 01:Mem, 10:PC+4, 11:imm_u)
     output reg         alu_src,     // ALU的B口选择 (0:rs2, 1:imm)
-    output reg  [1:0]  alu_op,      // ALU粗粒度操作 (00:算地址, 01:R型, 10:I型)
-    output reg         pc_src,      // PC来源 (0:PC+4, 1:alu_result/jalr)
+    output reg  [1:0]  alu_op,      // ALU粗粒度操作 (00:算地址, 01:R型, 10:I型，11:B型)
+    output reg  [1:0]  pc_src,      // PC来源 (0:PC+4, 01:alu_result/jalr，10:alu_result/branch)
     output reg  [2:0]  imm_sel,     // 立即数类型 (000:I, 001:S, 010:B, 011:U, 100:J)
-    output reg         is_ebreak   // 停机信号
+    output reg         is_ebreak,   // 停机信号
+    output reg         is_jalr,     //pc_load用
+    output reg         is_branch    //pc_load用
 );
 
     // 指令字段提取
@@ -25,9 +27,11 @@ module RV32I_Decoder(
         result_src = 2'b00; // 默认选 ALU 结果
         alu_src    = 1'b0;  // 默认选 rs2
         alu_op     = 2'b00; // 默认做加法
-        pc_src     = 1'b0;  // 默认 PC+4
+        pc_src     = 2'b00;  // 默认 PC+4
         imm_sel    = 3'b000;// 默认 I 型
-        is_ebreak = 1'b0;
+        is_ebreak  = 1'b0;
+        is_jalr    = 1'b0;
+        is_branch  = 1'b0;
 
         case (opcode)
             7'h13: begin // I 型算术指令 (addi, slti...)
@@ -65,13 +69,22 @@ module RV32I_Decoder(
                 imm_sel    = 3'b011;// U 型立即数
             end
             
+            7'h63:begin //Branch指令
+            	is_branch  = 1'b1;
+            	alu_op     = 2'b11;//b型
+            	alu_src    = 1'b0;//rs1和rs2进行运算
+            	pc_src     = 2'b10;//下一条pc来在ALU 结果但是和jalr的不一样 这个是rs1与rs2
+            	imm_sel    = 3'b010;//B型
+            end
+            
             7'h67: begin // JALR 指令
                 reg_write  = 1'b1;
                 alu_src    = 1'b1;
                 alu_op     = 2'b00; // 算跳转地址 (rs1 + imm)
                 result_src = 2'b10; // 写回数据来自 PC+4
-                pc_src     = 1'b1;  // 下一条 PC 来自 ALU 结果
+                pc_src     = 2'b01;  // 下一条 PC 来自 ALU 结果，rs1与imm_i
                 imm_sel    = 3'b000;// I 型立即数
+                is_jalr    = 1'b1;  //pc jump!
             end
             
             7'h73: begin // SYSTEM 指令 (ebreak)

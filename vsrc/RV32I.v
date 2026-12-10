@@ -12,19 +12,66 @@ module RV32I(
 	output [7:0]seg3_l,
 	output [7:0]pc_data
 );
+
+//慢点
+reg [31:0]count;
+reg clk_count_1s;
+	always@(posedge clk) begin
+		if(rst) begin
+			count <= 0;
+			clk_count_1s <= 0;
+		end else begin
+			if(count>=5_000_000) begin
+				count <= 0;
+				clk_count_1s <= 1;
+			end else begin
+				count <= count + 1;
+				clk_count_1s <= 0;
+			end
+		end
+	end
+//慢点
+
 	wire [31:0]pc_next;//给jalr的rd用的
 	wire [31:0]pc_out;
+	wire [31:0]pc_write_data;
+	wire [31:0]branch_target = pc_out + imm;
+	wire branch_taken;
+	wire pc_load_final = is_jalr | (is_branch & branch_taken);
+	
 	PC #(.W(32)) u_PC(
-		.clk(clk),
+		.clk(clk_count_1s),
 		.rst(rst|hand_rst),
-		.pc_load(pc_jump),
-		.write_data(alu_result & 32'hFFFFFFFC),
+		.pc_load(pc_load_final),
+		.write_data(pc_write_data),
 		.pc_stop(is_ebreak),
 		.out(pc_out),
 		.pc_4(pc_next)
 		);
 	wire [31:0]pc_out_w = pc_out>>2;//rom专用
 	assign pc_data = pc_out_w[7:0];//led专用,字索引
+	
+	branch_decoder u_branch_decoder(
+		.is_branch(is_branch),
+		.fun3(fun3),
+		.alu_result(alu_result[0]),
+		.branch_taken(branch_taken)
+	);
+	
+	MuxKey #(
+		.NR_KEY(4),
+		.KEY_LEN(2),
+		.DATA_LEN(32)
+	) u_pc_write_data_mux(
+		.out(pc_write_data),
+		.key(pc_src),
+		.lut({
+			2'b00,32'b0,//不跳转，所以全0吧，反正也写不进去
+			2'b01,(alu_result & 32'hFFFFFFFC),
+			2'b10,branch_target,
+			2'b11,32'b0//j指令，留着后面来
+			})
+	);
 //
 	wire [31:0]inst;
 	wire [31:0]imm;
@@ -45,7 +92,8 @@ module RV32I(
 	wire [4:0] rd    = inst[11:7];
 	wire [6:0] opcode= inst[6:0];
 //
-	wire reg_write,dm_write,dm_read,alu_b,is_ebreak,pc_jump;
+	wire reg_write,dm_write,dm_read,alu_b,is_ebreak,is_jalr,is_branch;
+	wire [1:0]pc_src;
 	wire [1:0]reg_files_writemode;
 	wire [1:0]alu_op;
 	wire [2:0]imm_type;
@@ -57,9 +105,11 @@ module RV32I(
 		.result_src(reg_files_writemode),
 		.alu_src(alu_b),
 		.alu_op(alu_op),
-		.pc_src(pc_jump),
+		.pc_src(pc_src),
 		.imm_sel(imm_type),
-		.is_ebreak(is_ebreak)
+		.is_ebreak(is_ebreak),
+		.is_jalr(is_jalr),
+		.is_branch(is_branch)
 	);
 //
 	wire [4 :0]monitor_reg_addr = reg_dm_addr[4:0];
@@ -68,7 +118,7 @@ module RV32I(
 	wire [31:0]rs1_data;
 	reg_files #(.AD_W(5),
 							.DA_W(32))u_reg_files(
-							.clk(clk),
+							.clk(clk_count_1s),
 							.rf_en(reg_write),//write_data_enable
 							.wdata_in(reg_files_datain),
 							.waddr(rd),
@@ -106,7 +156,7 @@ module RV32I(
 	wire [3 :0]w_strb;
 	DataMemory #(.AD_W(8),
 							 .DA_W(32))u_data_memory(
-							 .clk(clk),
+							 .clk(clk_count_1s),
 							 .w_en(dm_write),
 							 .r_en(dm_read),
 							 .w_addr(alu_result[9:2]),
@@ -147,7 +197,7 @@ module RV32I(
 		.load_data(load_result)
 	);
 
-	storeDataAligner u_store(
+	storeDataAligner u_store(//永远从rs2的最低位字节开始取，没有只取第二个字节的说法
 		.rs2_data(rs2_data),
 		.fun3(fun3),
 		.addr_byte(alu_result[1:0]),
@@ -155,7 +205,7 @@ module RV32I(
 		.w_strb(w_strb)
 	);
 //
-	wire[2:0]alu_mode;
+	wire[3:0]alu_mode;
 	wire[31:0]alu_imm_rs2;
 	assign alu_imm_rs2 = alu_b ? imm : rs2_data;
 	alu_decoder u_alu_decoder(

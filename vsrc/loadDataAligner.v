@@ -12,6 +12,7 @@ module loadDataAligner(
 	wire [15:0]half1 = DM_rdata[31:16];
 
 always@(*)begin
+	load_data = 32'b0;
 	case(fun3)
 		3'b000:begin//lb
 					case(addr_byte)
