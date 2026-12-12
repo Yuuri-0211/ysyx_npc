@@ -100,3 +100,4 @@ module RV32I_Decoder(
     end
 
 endmodule
+

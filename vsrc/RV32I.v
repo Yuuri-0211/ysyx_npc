@@ -14,22 +14,22 @@ module RV32I(
 );
 
 //慢点
-reg [31:0]count;
-reg clk_count_1s;
-	always@(posedge clk) begin
-		if(rst) begin
-			count <= 0;
-			clk_count_1s <= 0;
-		end else begin
-			if(count>=5_000_000) begin
-				count <= 0;
-				clk_count_1s <= 1;
-			end else begin
-				count <= count + 1;
-				clk_count_1s <= 0;
-			end
-		end
-	end
+//reg [31:0]count;
+//reg clk_count_1s;
+//	always@(posedge clk) begin
+//		if(rst) begin
+//			count <= 0;
+//			clk_count_1s <= 0;
+//		end else begin
+//			if(count>=5_000_000) begin
+//				count <= 0;
+//				clk_count_1s <= 1;
+//			end else begin
+//				count <= count + 1;
+//				clk_count_1s <= 0;
+//			end
+//		end
+//	end
 //慢点
 
 	wire [31:0]pc_next;//给jalr的rd用的
@@ -40,7 +40,7 @@ reg clk_count_1s;
 	wire pc_load_final = is_jalr | (is_branch & branch_taken);
 	
 	PC #(.W(32)) u_PC(
-		.clk(clk_count_1s),
+		.clk(clk),
 		.rst(rst|hand_rst),
 		.pc_load(pc_load_final),
 		.write_data(pc_write_data),
@@ -118,7 +118,7 @@ reg clk_count_1s;
 	wire [31:0]rs1_data;
 	reg_files #(.AD_W(5),
 							.DA_W(32))u_reg_files(
-							.clk(clk_count_1s),
+							.clk(clk),
 							.rf_en(reg_write),//write_data_enable
 							.wdata_in(reg_files_datain),
 							.waddr(rd),
@@ -156,7 +156,7 @@ reg clk_count_1s;
 	wire [3 :0]w_strb;
 	DataMemory #(.AD_W(8),
 							 .DA_W(32))u_data_memory(
-							 .clk(clk_count_1s),
+							 .clk(clk),
 							 .w_en(dm_write),
 							 .r_en(dm_read),
 							 .w_addr(alu_result[9:2]),

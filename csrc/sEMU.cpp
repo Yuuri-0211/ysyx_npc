@@ -50,16 +50,56 @@ void ref_inst_cycle(){
 		//i指令
 	uint32_t rd = (inst>>7) & 0x0000001F;
 	uint32_t function3 = (inst>>12) & 0x00000007;
+	uint32_t function7 = (inst>>25)&0x7F;
 	uint32_t rs1 = (inst>>15) & 0x0000001F;
 	uint32_t rs2 = (inst>>20) & 0x0000001F;
 	int32_t imm = (int32_t)inst >> 20;//这里直接转换成带符号的int32_t然后右移就行了，本来左边也没东西了，也不用&0x00000FFF了,先转化再移动
 	int32_t imm_s = ((int32_t)inst>>25<<5) | ((inst>>7) & 0x1F);
 	uint32_t imm_u = inst & 0xFFFFF000;//lui里是把imm的20位放在rd寄存器的高20位，低置0，而且也没有符号位
+	uint32_t imm_b_raw = 0;
+	imm_b_raw |= ((inst>>31) & 1)<<12;//imm_b 12bit
+	imm_b_raw |= ((inst>> 7) & 1)<<11;//imm_b 11bit
+	imm_b_raw |= ((inst>>25) & 0x3F)<<5;//imm_b [10:5]
+	imm_b_raw |= ((inst>> 8) & 0xF)<<1;//imm_b[4:1] imm_b[0]=0
+	int32_t imm_b;
+	if(imm_b_raw&(1<<12)){
+		imm_b = (int32_t)(imm_b_raw | 0xFFFFE000);
+		}else{
+			imm_b = (int32_t)imm_b_raw;
+		}
 	//插入一步断点，这一步不属于流水线，是方便查验的
 	//执行 
 	switch(opcode){
 		case 0x03:{
 			switch(function3){//i指令
+				case 0x0:{//lb
+					uint32_t addr = R[rs1] + imm;
+					if(addr>=1024){
+						printf("内存访问越界addr=0x%08x\n",addr);
+						exit(1);
+						}
+					uint8_t byte = DM[addr];
+					int32_t data = (int8_t)byte;
+					write_reg(rd,(uint32_t)data);
+					PC+=4;
+					break;
+					}
+				case 0x1:{//lh
+					uint32_t addr = R[rs1] + imm;
+					if((addr&0x1)!=0){
+						printf("地址没对齐addr=0x%08x\n",addr);
+						exit(1);
+						}
+					if((addr+1)>=1024){
+						printf("内存访问越界addr=0x%08x\n",addr);
+						exit(1);
+						}
+					uint16_t half = DM[addr] | (DM[addr+1]<<8);
+					int32_t data = (int16_t)half;
+					write_reg(rd,data);
+					PC+=4;
+					break;
+					}
 				case 0x2:{//lw,lw rd offset(rs1)把DM[R[rs1]+offset]及后面共4个字节的数据放入rd里
 					uint32_t addr = R[rs1] + imm;
 					if((addr&0x3)!=0){
@@ -86,6 +126,22 @@ void ref_inst_cycle(){
 					PC += 4;
 					break;
 					}
+				case 0x5:{//lhu
+					uint32_t addr = R[rs1] + imm;
+					if((addr&0x1)!=0){
+						printf("地址没对齐addr=0x%08x\n",addr);
+						exit(1);
+						}
+					if((addr+1)>=1024){
+						printf("内存访问越界addr=0x%08x\n",addr);
+						exit(1);
+						}
+					uint16_t half = DM[addr] | (DM[addr+1]<<8);
+					uint32_t data = half;
+					write_reg(rd,data);
+					PC+=4;
+					break;
+					} 
 				}
 			break;
 			}
@@ -97,7 +153,60 @@ void ref_inst_cycle(){
 					PC += 4;
 					break;
 					}
-				case 0x7:{//andi先不写空着后面用
+				case 0x1:{//slli
+					uint32_t result = R[rs1] << (imm & 0x1F);
+					write_reg(rd,result);
+					PC+=4;
+					break;
+					}
+				case 0x2:{//slti
+					uint32_t result = 0;
+					if((int32_t)R[rs1]<imm)
+						result = 1;
+					else
+						result = 0;
+					write_reg(rd,result);
+					PC+=4;
+					break;
+					}
+				case 0x3:{//sltiu
+					uint32_t result = 0;
+					if(R[rs1]<(uint32_t)imm)
+						result = 1;
+					else
+						result = 0;
+					write_reg(rd,result);
+					PC+=4;
+					break;
+					}
+				case 0x4:{//xori
+					uint32_t result = R[rs1] ^ imm;
+					write_reg(rd,result);
+					PC+=4;
+					break;
+					}
+				case 0x5:{
+					if(function7==0x00){//srli
+						uint32_t result = R[rs1] >> (imm & 0x1F);
+						write_reg(rd,result);
+						PC+=4;
+						break;
+						}else if(function7==0x20){//srai
+							int32_t result = (int32_t)R[rs1] >> (imm & 0x1F);
+							write_reg(rd,(uint32_t)result);
+							PC+=4;
+							break;
+							}
+					}
+				case 0x6:{//ori
+					uint32_t result = R[rs1] | imm;
+					write_reg(rd,result);
+					PC+=4;
+					break;
+					}
+				case 0x7:{//andi
+					uint32_t result = R[rs1] & imm;
+					write_reg(rd,result);
 					PC += 4;
 					break;
 					}
@@ -112,8 +221,23 @@ void ref_inst_cycle(){
 						printf("内存访问越界addr=0x%08x\n",addr);
 						exit(1);
 						}
-					DM[addr] = R[rs2];
+					DM[addr] = R[rs2] & 0xFF;
 					PC += 4;
+					break;
+					}
+				case 0x1:{//sh
+					uint32_t addr = R[rs1] + imm_s;
+					if((addr&0x1)!=0){
+						printf("地址没对齐addr=0x%08x\n",addr);
+						exit(1);
+						}
+					if((addr+1)>=1024){
+						printf("内存访问越界addr=0x%08x\n",addr);
+						exit(1);
+						}
+					DM[addr] = R[rs2] & 0xFF;
+					DM[addr+1] = (R[rs2]>>8) & 0xFF;
+					PC+=4;
 					break;
 					}
 				case 0x2:{//sw sw rs2 offset(rs2)把rs2的内容放到DM[addr]及后面共4个字节里
@@ -139,7 +263,6 @@ void ref_inst_cycle(){
 		case 0x33:{//属于R指令
 			switch(function3){
 				case 0x0:{
-					uint32_t function7 = (inst>>25)&0x7F;
 					if(function7==0x00){//add
 						uint32_t result = R[rs1] + R[rs2];
 						write_reg(rd,result);	
@@ -150,16 +273,116 @@ void ref_inst_cycle(){
 					PC += 4;
 					break;
 					}
-//			case 0x7:{
-//				PC+=4;
-//				break;
-//				}
+				case 0x1:{//sll
+					uint32_t result = R[rs1] << (R[rs2] & 0x1F);
+					write_reg(rd,result);
+					PC+=4;
+					break;
+					}
+				case 0x2:{//slt
+					uint32_t result = 0;
+					if((int32_t)R[rs1]<(int32_t)R[rs2])
+						result = 1;
+					else
+						result = 0;
+					write_reg(rd,result);
+					PC+=4;
+					break;
+					}
+				case 0x3:{//sltu
+					uint32_t result = 0;
+					if(R[rs1]<R[rs2])
+						result = 1;
+					else
+						result = 0;
+					write_reg(rd,result);
+					PC+=4;
+					break;
+					}
+				case 0x4:{//xor
+					uint32_t result = R[rs1]^R[rs2];
+					write_reg(rd,result);
+					PC+=4;
+					break;
+					}
+				case 0x5:{
+					if(function7==0x00){//srl
+						uint32_t result = R[rs1] >> (R[rs2] & 0x1F);
+						write_reg(rd,result);
+						PC+=4;
+						break;
+						}else if(function7==0x20){//sra
+							int32_t result =  (int32_t)R[rs1] >> (R[rs2] & 0x1F);
+							write_reg(rd,(uint32_t)result);
+							PC+=4;
+							break;
+							}
+					}
+				case 0x6:{//or
+					uint32_t result = R[rs1] | R[rs2];
+					write_reg(rd,result);
+					PC+=4;
+					break;
+					}
+				case 0x7:{//and
+					uint32_t result = R[rs1] & R[rs2];
+					write_reg(rd,result);
+					PC+=4;
+					break;
+					}
 				}
 			break;
 			}
 		case 0x37:{//lui指令就它一个是0x37,所以不用switch（function3）了
 			write_reg(rd,imm_u);
 			PC += 4;
+			break;
+			}
+		case 0x63:{//Branch指令
+			switch(function3){
+				case 0x0:{//beq rs1==rs2 jump
+					if(R[rs1]==R[rs2])
+						PC+=imm_b;
+					else
+						PC+=4;
+					break;
+					}
+				case 0x1:{//bne
+					if(R[rs1]!=R[rs2])
+						PC+=imm_b;
+					else
+						PC+=4;
+					break;
+					}
+				case 0x4:{//blt
+					if((int32_t)R[rs1]<(int32_t)R[rs2])
+						PC+=imm_b;
+					else
+						PC+=4;
+					break;
+					}
+				case 0x5:{//bge
+					if((int32_t)R[rs1]>=(int32_t)R[rs2])
+						PC+=imm_b;
+					else
+						PC+=4;
+					break;
+					}
+				case 0x6:{//bltu
+					if(R[rs1]<R[rs2])
+						PC+=imm_b;
+					else
+						PC+=4;
+					break;
+					}
+				case 0x7:{//bgeu
+					if(R[rs1]>=R[rs2])
+						PC+=imm_b;
+					else
+						PC+=4;
+					break;
+					}
+				}
 			break;
 			}
 		case 0x67:{//jalr,虽说只有1个opcode但是本质是i指令，function3=000,function3！=000是非法的保留指令将来用来拓展的,但这次就不管function3了
