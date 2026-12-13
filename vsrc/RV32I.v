@@ -35,9 +35,10 @@ module RV32I(
 	wire [31:0]pc_next;//给jalr的rd用的
 	wire [31:0]pc_out;
 	wire [31:0]pc_write_data;
-	wire [31:0]branch_target = pc_out + imm;
+	wire [31:0]branch_jal_target = pc_out + imm;//这俩居然是一个表达式，合并成一个吧
+//	wire [31:0]jal_target = pc_out + imm;
 	wire branch_taken;
-	wire pc_load_final = is_jalr | (is_branch & branch_taken);
+	wire pc_load_final = is_jal | is_jalr | (is_branch & branch_taken);
 	
 	PC #(.W(32)) u_PC(
 		.clk(clk),
@@ -59,7 +60,7 @@ module RV32I(
 	);
 	
 	MuxKey #(
-		.NR_KEY(4),
+		.NR_KEY(3),
 		.KEY_LEN(2),
 		.DATA_LEN(32)
 	) u_pc_write_data_mux(
@@ -68,8 +69,8 @@ module RV32I(
 		.lut({
 			2'b00,32'b0,//不跳转，所以全0吧，反正也写不进去
 			2'b01,(alu_result & 32'hFFFFFFFC),
-			2'b10,branch_target,
-			2'b11,32'b0//j指令，留着后面来
+			2'b10,branch_jal_target//jal和branch都是pc_out + imm干脆省一行算了
+//			2'b11,jal_target//j指令，留着后面来
 			})
 	);
 //
@@ -92,7 +93,7 @@ module RV32I(
 	wire [4:0] rd    = inst[11:7];
 	wire [6:0] opcode= inst[6:0];
 //
-	wire reg_write,dm_write,dm_read,alu_b,is_ebreak,is_jalr,is_branch;
+	wire reg_write,dm_write,dm_read,alu_b,is_ebreak,is_jalr,is_branch,is_jal;
 	wire [1:0]pc_src;
 	wire [1:0]reg_files_writemode;
 	wire [1:0]alu_op;
@@ -109,7 +110,8 @@ module RV32I(
 		.imm_sel(imm_type),
 		.is_ebreak(is_ebreak),
 		.is_jalr(is_jalr),
-		.is_branch(is_branch)
+		.is_branch(is_branch),
+		.is_jal(is_jal)
 	);
 //
 	wire [4 :0]monitor_reg_addr = reg_dm_addr[4:0];

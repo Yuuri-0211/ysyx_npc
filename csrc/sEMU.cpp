@@ -67,6 +67,12 @@ void ref_inst_cycle(){
 		}else{
 			imm_b = (int32_t)imm_b_raw;
 		}
+	int32_t imm_j = ((inst & 0x80000000) >> 11) | // inst[31] -> imm[20]
+                (inst & 0x000FF000) |         // inst[19:12] -> imm[19:12]
+                ((inst & 0x00100000) >> 9) |  // inst[20] -> imm[11]
+                ((inst & 0x7FE00000) >> 20);  // inst[30:21] -> imm[10:1]
+// 此时算出来的最高位是 imm[20]，由于 C 语言 int32_t 会自动识别最高位为符号位，
+// 我们不需要手动补齐低 0（位运算已经对齐了），直接跳转即可。
 	//插入一步断点，这一步不属于流水线，是方便查验的
 	//执行 
 	switch(opcode){
@@ -338,7 +344,7 @@ void ref_inst_cycle(){
 			PC += 4;
 			break;
 			}
-		case 0x63:{//Branch指令
+		case 0x63:{//Branch指令,这里也不需要对齐，因为imm_b最低位是0,已经对齐好了
 			switch(function3){
 				case 0x0:{//beq rs1==rs2 jump
 					if(R[rs1]==R[rs2])
@@ -389,6 +395,11 @@ void ref_inst_cycle(){
 			uint32_t target = (R[rs1] + imm) & ~1;//& ~1是riscv的约定俗成是为了向下兼容16位操作程序，让target永远是2的倍数
 			write_reg(rd,PC+4);
 			PC = target;
+			break;
+			}
+		case 0x6F:{//jal,这里不需要对齐，因为imm_j已经最低位为0了，已经对齐好了
+			write_reg(rd,PC+4);
+			PC += imm_j;
 			break;
 			}
 		case 0x73:{//断点指令ebreak和ecall

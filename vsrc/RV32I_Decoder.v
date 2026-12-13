@@ -11,7 +11,8 @@ module RV32I_Decoder(
     output reg  [2:0]  imm_sel,     // 立即数类型 (000:I, 001:S, 010:B, 011:U, 100:J)
     output reg         is_ebreak,   // 停机信号
     output reg         is_jalr,     //pc_load用
-    output reg         is_branch    //pc_load用
+    output reg         is_branch,   //pc_load用
+    output reg         is_jal
 );
 
     // 指令字段提取
@@ -32,6 +33,7 @@ module RV32I_Decoder(
         is_ebreak  = 1'b0;
         is_jalr    = 1'b0;
         is_branch  = 1'b0;
+        is_jal     = 1'b0;
 
         case (opcode)
             7'h13: begin // I 型算术指令 (addi, slti...)
@@ -85,6 +87,14 @@ module RV32I_Decoder(
                 pc_src     = 2'b01;  // 下一条 PC 来自 ALU 结果，rs1与imm_i
                 imm_sel    = 3'b000;// I 型立即数
                 is_jalr    = 1'b1;  //pc jump!
+            end
+            
+            7'h6F:begin
+            	reg_write  = 1'b1;
+            	imm_sel    = 3'b100;
+            	is_jal     = 1'b1;
+            	result_src = 2'b10;
+            	pc_src     = 2'b10;
             end
             
             7'h73: begin // SYSTEM 指令 (ebreak)
