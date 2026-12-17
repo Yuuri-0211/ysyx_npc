@@ -12,7 +12,8 @@ module RV32I_Decoder(
     output reg         is_ebreak,   // 停机信号
     output reg         is_jalr,     //pc_load用
     output reg         is_branch,   //pc_load用
-    output reg         is_jal
+    output reg         is_jal,
+    output reg         is_auipc     //auipic
 );
 
     // 指令字段提取
@@ -34,6 +35,7 @@ module RV32I_Decoder(
         is_jalr    = 1'b0;
         is_branch  = 1'b0;
         is_jal     = 1'b0;
+        is_auipc   = 1'b0;
 
         case (opcode)
             7'h13: begin // I 型算术指令 (addi, slti...)
@@ -41,6 +43,15 @@ module RV32I_Decoder(
                 alu_src   = 1'b1;  // 第二操作数是立即数
                 alu_op    = 2'b10; // 告诉 ALU Decoder 这是 I 型
                 imm_sel   = 3'b000;// I 型立即数
+            end
+            
+            7'h17:begin //auipc
+            	reg_write  = 1'b1;
+            	is_auipc   = 1'b1;
+            	result_src = 2'b00;
+            	alu_src    = 1'b1;
+            	alu_op     = 2'b00;
+            	imm_sel    = 3'b011; 
             end
             
             7'h33: begin // R 型算术指令 (add, sub...)

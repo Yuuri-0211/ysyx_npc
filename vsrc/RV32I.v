@@ -93,7 +93,7 @@ module RV32I(
 	wire [4:0] rd    = inst[11:7];
 	wire [6:0] opcode= inst[6:0];
 //
-	wire reg_write,dm_write,dm_read,alu_b,is_ebreak,is_jalr,is_branch,is_jal;
+	wire reg_write,dm_write,dm_read,alu_b,is_ebreak,is_jalr,is_branch,is_jal,is_auipc;
 	wire [1:0]pc_src;
 	wire [1:0]reg_files_writemode;
 	wire [1:0]alu_op;
@@ -111,7 +111,8 @@ module RV32I(
 		.is_ebreak(is_ebreak),
 		.is_jalr(is_jalr),
 		.is_branch(is_branch),
-		.is_jal(is_jal)
+		.is_jal(is_jal),
+		.is_auipc(is_auipc)
 	);
 //
 	wire [4 :0]monitor_reg_addr = reg_dm_addr[4:0];
@@ -209,6 +210,8 @@ module RV32I(
 //
 	wire[3:0]alu_mode;
 	wire[31:0]alu_imm_rs2;
+	wire[31:0]alu_auipc_rs1;
+	assign alu_auipc_rs1 = is_auipc ? pc_out : rs1_data;
 	assign alu_imm_rs2 = alu_b ? imm : rs2_data;
 	alu_decoder u_alu_decoder(
 		.fun3(fun3),
@@ -218,7 +221,7 @@ module RV32I(
 	);
 	
 	alu #(.W(32))u_alu(
-		.a(rs1_data),
+		.a(alu_auipc_rs1),
 		.b(alu_imm_rs2),
 		.mode(alu_mode),
 		.out(alu_result),

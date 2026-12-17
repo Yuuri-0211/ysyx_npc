@@ -219,6 +219,11 @@ void ref_inst_cycle(){
 				}
 			break;
 			}
+		case 0x17:{//auipc
+			write_reg(rd,PC+imm_u);
+			PC+=4;
+			break;
+			}
 		case 0x23:{//s指令
 			switch(function3){
 				case 0x0:{//sb sb rs2 offset(rs1)把rs2的最低一个字节的内容放到DM[rs1+offset]里

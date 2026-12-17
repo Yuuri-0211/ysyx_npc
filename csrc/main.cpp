@@ -81,8 +81,8 @@ int main(){
 			printf("Simulation stop\n");
 			break;
 		}else{
-			printf("Cycle %2d | pass | r0=%2d r1=%2d r2=%2d r3=%2d r4=%2d r5=%2d\n",
-			cycle_cnt,dut_regs[0],dut_regs[1],dut_regs[2],dut_regs[3],dut_regs[4],dut_regs[5]);
+			printf("Cycle %2d | pass | r1=%2d r2=%2d r3=%2d r4=%2d r5=%2d\n",
+			cycle_cnt,dut_regs[1],dut_regs[2],dut_regs[3],dut_regs[4],dut_regs[5],dut_regs[6]);
 		}
 		cycle_cnt++;
 	}
